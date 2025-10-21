@@ -1,0 +1,445 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <link rel="manifest" href="manifest.json">
+  <title>TimeCard (0.1 hr rounding)</title>
+  <style>
+    :root {
+      --bg: #0b1220;
+      --card: #10192b;
+      --muted: #8892a6;
+      --text: #e6edf7;
+      --accent: #3ea6ff;
+      --ok: #4ade80;
+      --warn: #fbbf24;
+      --danger: #f87171;
+      --border: #1f2a44;
+      --shadow: rgba(0,0,0,0.3);
+    }
+    * { box-sizing: border-box; }
+    html, body { height: 100%; }
+    body {
+      margin: 0; font-family: -apple-system, system-ui, Segoe UI, Roboto, Helvetica, Arial, Apple Color Emoji, Segoe UI Emoji;
+      background: linear-gradient(180deg, #0b1220, #0a1428);
+      color: var(--text); -webkit-font-smoothing: antialiased;
+      padding-bottom: env(safe-area-inset-bottom);
+    }
+    header {
+      position: sticky; top: 0; z-index: 5;
+      background: linear-gradient(180deg, rgba(11,18,32,0.95), rgba(11,18,32,0.75));
+      backdrop-filter: blur(8px);
+      border-bottom: 1px solid var(--border);
+      box-shadow: 0 4px 16px var(--shadow);
+    }
+    .wrap { max-width: 980px; margin: 0 auto; padding: 16px; }
+    h1 { font-size: 20px; margin: 0 0 8px; letter-spacing: 0.2px; }
+    .sub { color: var(--muted); font-size: 13px; margin-bottom: 8px; }
+    .row { display: grid; gap: 8px; grid-template-columns: repeat(12, 1fr); align-items: end; }
+    .col-3 { grid-column: span 3; } .col-2 { grid-column: span 2; } .col-4 { grid-column: span 4; }
+    .col-6 { grid-column: span 6; } .col-8 { grid-column: span 8; } .col-12 { grid-column: span 12; }
+    @media (max-width: 720px) { .col-6,.col-8,.col-4,.col-3,.col-2 { grid-column: span 12; } }
+    .card {
+      background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 12px;
+      box-shadow: 0 10px 24px var(--shadow);
+    }
+    label { font-size: 12px; color: var(--muted); display: block; margin: 6px 0; }
+    input, select, textarea, button {
+      width: 100%; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--border);
+      background: #0d1730; color: var(--text); outline: none;
+    }
+    input:focus, select:focus, textarea:focus { border-color: var(--accent); box-shadow: 0 0 0 4px rgba(62,166,255,0.15); }
+    button {
+      background: linear-gradient(180deg, #1c2a4d, #152340);
+      border: 1px solid #1e2f57; font-weight: 600;
+    }
+    button.primary { background: linear-gradient(180deg, #2b7fd1, #1f64a4); border-color: #1f64a4; }
+    button.success { background: linear-gradient(180deg, #2c9b5f, #1e7b4a); border-color: #1e7b4a; }
+    button.warn { background: linear-gradient(180deg, #d39e2a, #b8821f); border-color: #b8821f; }
+    table { width: 100%; border-collapse: collapse; }
+    th, td { border-bottom: 1px solid var(--border); padding: 8px; font-size: 13px; }
+    th { text-align: left; color: var(--muted); font-weight: 600; }
+    tfoot td { font-weight: 700; }
+    .pill { display: inline-block; padding: 4px 8px; border-radius: 999px; background: #0c1b3b; border: 1px solid var(--border); font-size: 12px; color: var(--muted); }
+    .hint { font-size: 12px; color: var(--muted); }
+    .toolbar { display: flex; gap: 8px; flex-wrap: wrap; }
+    .right { margin-left: auto; }
+    .spacer { height: 12px; }
+    .sticky-footer {
+      position: sticky; bottom: 0; background: linear-gradient(180deg, rgba(11,18,32,0.75), rgba(11,18,32,0.95));
+      border-top: 1px solid var(--border); padding: 10px 16px; z-index: 5; backdrop-filter: blur(8px);
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="wrap">
+      <h1>TimeCard</h1>
+      <div class="sub">6-minute (0.1 hr) rounding • Offline-capable • Export CSV</div>
+      <div class="toolbar">
+        <button id="addHomeBtn" class="pill" style="display:none;">Install App</button>
+        <span class="right hint">Week of: <input type="date" id="weekStart"></span>
+      </div>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <div class="row">
+      <section class="col-12 card">
+        <div class="row">
+          <div class="col-3">
+            <label>Date</label>
+            <input type="date" id="date">
+          </div>
+          <div class="col-3">
+            <label>Job #</label>
+            <input list="joblist" id="job" placeholder="SO-12345">
+            <datalist id="joblist"></datalist>
+          </div>
+          <div class="col-3">
+            <label>Dept / Op</label>
+            <input list="deptlist" id="dept" placeholder="Setup / Run / Insp">
+            <datalist id="deptlist"></datalist>
+          </div>
+          <div class="col-3">
+            <label>Hourly Rate ($)</label>
+            <input type="number" id="rate" step="0.01" placeholder="optional">
+          </div>
+
+          <div class="col-3">
+            <label>Start Time</label>
+            <input type="time" id="start">
+          </div>
+          <div class="col-3">
+            <label>End Time</label>
+            <input type="time" id="end">
+          </div>
+          <div class="col-2">
+            <label>Break (min)</label>
+            <input type="number" id="breakMin" min="0" value="0">
+          </div>
+          <div class="col-4">
+            <label>Notes</label>
+            <input id="notes" placeholder="optional">
+          </div>
+
+          <div class="col-12 toolbar">
+            <button id="startTimer" class="success">Start Timer</button>
+            <button id="stopTimer" class="warn">Stop + Add Entry</button>
+            <span class="pill" id="timerDisplay">00:00</span>
+            <span class="right"></span>
+            <button id="addEntry" class="primary">Add Manual Entry</button>
+            <button id="exportCsv">Export CSV</button>
+            <button id="clearWeek" style="background:linear-gradient(180deg,#7a1f2c,#5a1620);border-color:#5a1620;">Clear This Week</button>
+          </div>
+          <div class="col-12 hint">Rounding policy: Always forward to next 0.1 hour (6 minutes). Raw Hours = (End-Start) − Break/60.</div>
+        </div>
+      </section>
+    </div>
+
+    <div class="spacer"></div>
+
+    <section class="card">
+      <div class="row">
+        <div class="col-12">
+          <table id="entriesTable">
+            <thead>
+              <tr>
+                <th>Date</th><th>Job #</th><th>Dept/Op</th><th>Start</th><th>End</th>
+                <th>Break</th><th>Raw Hrs</th><th>Rounded Hrs</th><th>Rate</th><th>Cost</th><th>Notes</th><th></th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+            <tfoot>
+              <tr>
+                <td colspan="7"></td>
+                <td id="totalHours">0.0</td>
+                <td></td>
+                <td id="totalCost">$0.00</td>
+                <td colspan="2"></td>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <div class="spacer"></div>
+
+    <section class="card">
+      <h3 style="margin:4px 0 8px;">Weekly Summary by Job</h3>
+      <table id="jobTable">
+        <thead>
+          <tr><th>Job #</th><th>Rounded Hours</th><th>Total Cost</th></tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+    </section>
+  </main>
+
+  <footer class="sticky-footer">
+    <div class="wrap">
+      <div class="hint">Tip: Use “Share” → “Add to Home Screen” in Safari to install. The app works offline once opened at least once.</div>
+    </div>
+  </footer>
+
+  <script>
+    // --- Utilities ---
+    const $ = sel => document.querySelector(sel);
+    const entriesKey = "timecard_entries_v1";
+    const jobsKey = "timecard_jobs_v1";
+    const deptsKey = "timecard_depts_v1";
+    const timerKey = "timecard_timer_v1";
+
+    function toDecimalHours(ms){ return ms / 1000 / 60 / 60; }
+    function ceilToTenth(x){ if (x<=0) return 0; return Math.ceil(x*10)/10; }
+    function fmtTime(t){ return t ?? ""; }
+    function fmtCurrency(n){ return isFinite(n) ? n.toLocaleString(undefined,{style:"currency",currency:"USD"}) : "$0.00"; }
+
+    function parseHM(str){
+      if(!str) return null;
+      const [h,m] = str.split(":").map(Number);
+      if(Number.isInteger(h) && Number.isInteger(m)) return {h,m};
+      return null;
+    }
+
+    function sameWeek(d, weekStart){
+      const dt = new Date(d); dt.setHours(0,0,0,0);
+      const ws = new Date(weekStart); ws.setHours(0,0,0,0);
+      const we = new Date(ws); we.setDate(ws.getDate()+7);
+      return dt >= ws && dt < we;
+    }
+
+    function load(key, fallback){ try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch { return fallback; } }
+    function save(key, val){ localStorage.setItem(key, JSON.stringify(val)); }
+
+    // --- State ---
+    let entries = load(entriesKey, []);
+    let jobList = load(jobsKey, ["SO-12345","SO-12346","SO-12347"]);
+    let deptList = load(deptsKey, ["Setup","Run - Lathe","Run - Mill","Inspection","Assembly","Rework","Programming"]);
+    let timerState = load(timerKey, null);
+
+    // --- UI init ---
+    function initDatalists(){
+      const jl = $("#joblist"); jl.innerHTML = jobList.map(j=>`<option value="${j}">`).join("");
+      const dl = $("#deptlist"); dl.innerHTML = deptList.map(d=>`<option value="${d}">`).join("");
+    }
+
+    function defaultWeekStart(){
+      const now = new Date();
+      const day = now.getDay(); // 0 Sun .. 6 Sat
+      const mondayOffset = (day === 0 ? -6 : 1 - day);
+      const ws = new Date(now); ws.setDate(now.getDate()+mondayOffset);
+      ws.setHours(0,0,0,0);
+      return ws.toISOString().slice(0,10);
+    }
+
+    function refreshTables(){
+      const ws = $("#weekStart").value || defaultWeekStart();
+      const tbody = $("#entriesTable tbody");
+      tbody.innerHTML = "";
+
+      const weekEntries = entries.filter(e=>sameWeek(e.date, ws)).sort((a,b)=> (a.date+b.start).localeCompare(b.date+b.start));
+
+      let totalH=0, totalC=0;
+      for(const e of weekEntries){
+        const tr = document.createElement("tr");
+        tr.innerHTML = `
+          <td>${e.date}</td>
+          <td>${e.job}</td>
+          <td>${e.dept||""}</td>
+          <td>${fmtTime(e.start)}</td>
+          <td>${fmtTime(e.end)}</td>
+          <td>${e.breakMin||0}m</td>
+          <td>${e.raw.toFixed(2)}</td>
+          <td>${e.rounded.toFixed(1)}</td>
+          <td>${e.rate?("$"+Number(e.rate).toFixed(2)):""}</td>
+          <td>${fmtCurrency(e.rounded * (Number(e.rate)||0))}</td>
+          <td>${e.notes||""}</td>
+          <td><button data-id="${e.id}" class="delRow">✕</button></td>
+        `;
+        tbody.appendChild(tr);
+        totalH += e.rounded;
+        totalC += e.rounded * (Number(e.rate)||0);
+      }
+      $("#totalHours").textContent = totalH.toFixed(1);
+      $("#totalCost").textContent = fmtCurrency(totalC);
+
+      // Per-job summary
+      const jobMap = new Map();
+      for(const e of weekEntries){
+        if(!jobMap.has(e.job)) jobMap.set(e.job, {h:0, c:0});
+        const rec = jobMap.get(e.job);
+        rec.h += e.rounded;
+        rec.c += e.rounded * (Number(e.rate)||0);
+      }
+      const jbody = $("#jobTable tbody"); jbody.innerHTML = "";
+      [...jobMap.keys()].sort().forEach(job=>{
+        const r = jobMap.get(job);
+        const tr = document.createElement("tr");
+        tr.innerHTML = `<td>${job}</td><td>${r.h.toFixed(1)}</td><td>${fmtCurrency(r.c)}</td>`;
+        jbody.appendChild(tr);
+      });
+
+      // Delete buttons
+      document.querySelectorAll(".delRow").forEach(btn=>{
+        btn.addEventListener("click", ()=>{
+          entries = entries.filter(e=> e.id !== btn.getAttribute("data-id"));
+          save(entriesKey, entries);
+          refreshTables();
+        });
+      });
+    }
+
+    function addEntryFromInputs(startStr, endStr, isTimer=false){
+      const date = $("#date").value || new Date().toISOString().slice(0,10);
+      const job = $("#job").value.trim();
+      const dept = $("#dept").value.trim();
+      const rate = $("#rate").value;
+      const breakMin = Number($("#breakMin").value || 0);
+      const notes = $("#notes").value;
+
+      if(!job){ alert("Please enter Job #"); return; }
+      if(!startStr || !endStr){ alert("Start and End time required."); return; }
+
+      const p1 = parseHM(startStr);
+      const p2 = parseHM(endStr);
+      if(!p1 || !p2){ alert("Invalid time format."); return; }
+
+      const d = new Date(date);
+      const s = new Date(d); s.setHours(p1.h, p1.m, 0, 0);
+      const e = new Date(d); e.setHours(p2.h, p2.m, 0, 0);
+      if(e <= s){ alert("End must be after Start."); return; }
+
+      const raw = Math.max(0, toDecimalHours(e - s) - (breakMin/60));
+      const rounded = ceilToTenth(raw);
+
+      const entry = {
+        id: crypto.randomUUID(),
+        date, job, dept, start: startStr, end: endStr,
+        breakMin, raw, rounded, rate, notes
+      };
+      entries.push(entry);
+      save(entriesKey, entries);
+
+      // update lists
+      if(job && !jobList.includes(job)){ jobList.push(job); save(jobsKey, jobList); initDatalists(); }
+      if(dept && !deptList.includes(dept)){ deptList.push(dept); save(deptsKey, deptList); initDatalists(); }
+
+      if(isTimer){
+        $("#start").value = ""; $("#end").value = ""; $("#breakMin").value = 0;
+      }
+      refreshTables();
+    }
+
+    // Timer
+    let tickHandle = null;
+    function startTimer(){
+      const now = new Date();
+      $("#date").value = $("#date").value || now.toISOString().slice(0,10);
+      const hh = String(now.getHours()).padStart(2,"0");
+      const mm = String(now.getMinutes()).padStart(2,"0");
+      $("#start").value = `${hh}:${mm}`;
+
+      timerState = { startISO: now.toISOString() };
+      save(timerKey, timerState);
+      $("#timerDisplay").textContent = "00:00";
+      if(tickHandle) clearInterval(tickHandle);
+      tickHandle = setInterval(()=>{
+        const start = new Date(timerState.startISO);
+        const ms = Date.now() - start.getTime();
+        const mins = Math.floor(ms/60000);
+        const h = Math.floor(mins/60);
+        const m = mins % 60;
+        $("#timerDisplay").textContent = `${String(h).padStart(2,"0")}:${String(m).padStart(2,"0")}`;
+      }, 1000);
+    }
+
+    function stopTimerAndAdd(){
+      if(!timerState){ alert("Timer isn't running."); return; }
+      const start = new Date(timerState.startISO);
+      const end = new Date();
+      const sh = String(start.getHours()).padStart(2,"0");
+      const sm = String(start.getMinutes()).padStart(2,"0");
+      const eh = String(end.getHours()).padStart(2,"0");
+      const em = String(end.getMinutes()).padStart(2,"0");
+
+      $("#start").value = `${sh}:${sm}`;
+      $("#end").value = `${eh}:${em}`;
+      addEntryFromInputs($("#start").value, $("#end").value, true);
+
+      timerState = null; save(timerKey, timerState);
+      if(tickHandle) clearInterval(tickHandle); $("#timerDisplay").textContent = "00:00";
+    }
+
+    // CSV export
+    function exportCsv(){
+      const ws = $("#weekStart").value || defaultWeekStart();
+      const weekEntries = entries.filter(e=>sameWeek(e.date, ws));
+      const header = ["Date","Job #","Dept/Op","Start","End","Break (min)","Raw Hours","Rounded Hours","Rate","Cost","Notes"];
+      const rows = [header];
+      for(const e of weekEntries){
+        rows.push([e.date, e.job, e.dept||"", e.start||"", e.end||"", e.breakMin||0, e.raw.toFixed(2), e.rounded.toFixed(1), (e.rate||""), (e.rate? (e.rounded*Number(e.rate)).toFixed(2):""), e.notes||""]);
+      }
+      const csv = rows.map(r=> r.map(v=> String(v).includes(",") ? `"${String(v).replaceAll('"','""')}"` : String(v)).join(",")).join("\n");
+      const blob = new Blob([csv], {type:"text/csv"});
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url; a.download = `timecard_${ws}.csv`; a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    // Clear week
+    function clearWeek(){
+      const ws = $("#weekStart").value || defaultWeekStart();
+      if(!confirm("Delete all entries for week starting "+ws+"?")) return;
+      entries = entries.filter(e=> !sameWeek(e.date, ws));
+      save(entriesKey, entries);
+      refreshTables();
+    }
+
+    // Events
+    $("#addEntry").addEventListener("click", ()=>{
+      addEntryFromInputs($("#start").value, $("#end").value, false);
+    });
+    $("#exportCsv").addEventListener("click", exportCsv);
+    $("#clearWeek").addEventListener("click", clearWeek);
+    $("#startTimer").addEventListener("click", startTimer);
+    $("#stopTimer").addEventListener("click", stopTimerAndAdd);
+    $("#weekStart").addEventListener("change", refreshTables);
+
+    // Init
+    (function init(){
+      initDatalists();
+      $("#weekStart").value = defaultWeekStart();
+      $("#date").value = new Date().toISOString().slice(0,10);
+      if(timerState){ startTimer(); } // resume ticking
+      refreshTables();
+    })();
+
+    // --- PWA Install Prompt ---
+    let deferredPrompt = null;
+    window.addEventListener('beforeinstallprompt', (e) => {
+      e.preventDefault();
+      deferredPrompt = e;
+      const btn = document.getElementById('addHomeBtn');
+      btn.style.display = 'inline-block';
+      btn.onclick = async () => {
+        btn.style.display = 'none';
+        if(deferredPrompt){ deferredPrompt.prompt(); deferredPrompt = null; }
+      };
+    });
+
+    // Register service worker
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('./service-worker.js');
+      });
+    }
+  </script>
+</body>
+</html>
